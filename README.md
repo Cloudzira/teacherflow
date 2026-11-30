@@ -27,6 +27,7 @@ Berkas `js/` dimuat berurutan oleh `index.html` sebagai skrip biasa (berbagi lin
 | `js/schedule.js` | Kartu fokus, beranda, timeline, jadwal pekan, toast, pengingat, statistik. |
 | `js/dialogs.js` | Dialog: konfirmasi, kalender akademik, panduan, onboarding, pengaturan, PWA. |
 | `js/sync.js` | Sinkronisasi Firebase (opsional). |
+| `js/push.js` | Push notifikasi saat aplikasi ditutup (opsional; butuh Worker di `push-worker/`, lihat `PANDUAN-PUSH.md`). |
 | `js/extras.js` | Footer, bentrok, motivasi, inisialisasi, kalender. |
 | `js/export.js` | Dialog ekspor: Excel dan cetak/PDF. |
 
@@ -52,3 +53,6 @@ Jika menambah tahun baru, tambahkan juga ekspektasi jumlahnya di `tests/holidays
 ## Setelah mengubah berkas
 Naikkan `VERSION` di `sw.js` agar pengguna yang sudah memasang aplikasi menerima pembaruan,
 dan tambahkan berkas baru ke daftar `ASSETS` di `sw.js` supaya tersedia offline.
+
+## Push notifikasi (opsional)
+Pengingat bawaan hanya berbunyi saat aplikasi terbuka. Untuk notifikasi saat aplikasi ditutup, pasang Worker Cloudflare gratis di folder `push-worker/` dan ikuti `PANDUAN-PUSH.md`. Tanpa Worker, aplikasi tetap berjalan seperti biasa.

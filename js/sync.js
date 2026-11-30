@@ -75,6 +75,7 @@ function fbApply(r){
     for(const k in p){if(/^(gf_|tf_)/.test(k)&&!TF_LOCAL.includes(k))localStorage.setItem(k,String(p[k]))}
     localStorage.setItem('tf_updatedAt',String(r.updatedAt||Date.now()));
     loadStateFromStorage();renderTimeline();renderWeek();renderTasks();renderNotes();renderCalendar();updateFocusCard();updateStats();tfApplyTheme();
+    try{if(typeof tfPushQueue==='function')tfPushQueue()}catch(e){} /* data dari perangkat lain: perbarui jadwal push */
     if(hadBak)showToast('Data disinkronkan dari cloud.','success',10000,{label:'Batalkan',fn:tfRestoreBackup});else showToast('Data disinkronkan dari cloud.','success');
   }catch(e){showToast('Data cloud tidak dapat dibaca.','error')}
 }
