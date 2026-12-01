@@ -1,27 +1,30 @@
-/* Ujian & Penilaian: klien Gemini (dipanggil langsung dari browser dengan kunci API milik guru)
-   dan penyiapan berkas/foto. Kunci disimpan hanya di perangkat ini (tf_ai_key, tidak ikut cadangan atau sinkronisasi). */
-const UJ_API='https://generativelanguage.googleapis.com/v1beta/models/';
+/* Ujian & Penilaian: klien Gemini (lewat proksi /api/ai di Worker; kunci API hanya ada di server)
+   dan penyiapan berkas/foto. */
 /* Daftar cadangan: bila model pilihan sudah dihentikan (404), dicoba berikutnya. Nama bisa diubah di Pengaturan AI. */
 const UJ_MODELS=['gemini-3.5-flash','gemini-3.6-flash','gemini-3.8-flash','gemini-3-flash-preview','gemini-3.1-flash-lite'];
-const ujKey=()=>{try{return(localStorage.getItem('tf_ai_key')||'').trim()}catch(e){return''}};
-const ujModelPref=()=>{try{return(localStorage.getItem('tf_ai_model')||'').trim()}catch(e){return''}};
+/* Kunci Gemini TIDAK ada di aplikasi: disimpan sebagai Secret di Worker Cloudflare milik admin (lihat worker.js, /api/ai).
+   Aplikasi hanya mengirim permintaan ke Worker (alamat sama dengan TF_PUSH_URL di js/push.js). */
+const ujBase=()=>typeof tfPushUrl==='function'?tfPushUrl():'';
+let ujAi={state:'unknown',model:''}; /* unknown | ok | off | nourl */
+const ujModelPref=()=>ujAi.model||'';
 let ujModelOk='';
 const ujErr=(m,code)=>{const e=new Error(m);e.code=code||'err';return e};
 const ujSleep=(ms,sig)=>new Promise((res,rej)=>{const t=setTimeout(res,ms);if(sig)sig.addEventListener('abort',()=>{clearTimeout(t);rej(ujErr('Dibatalkan.','abort'))},{once:true})});
 
 function ujHttpErr(status,body){
+  if(body&&typeof body.error==='string')return ujErr(body.error,body.code==='noai'?'noai':body.code||'proxy');
   const m=(body&&body.error&&body.error.message)||'',lm=m.toLowerCase();
-  if(status===400&&/api key not valid|api_key_invalid/i.test(m+JSON.stringify(body&&body.error&&body.error.details||'')))return ujErr('Kunci API tidak valid. Periksa kembali di Pengaturan AI.','key');
+  if(status===400&&/api key not valid|api_key_invalid/i.test(m+JSON.stringify(body&&body.error&&body.error.details||'')))return ujErr('Kunci AI di server tidak valid. Hubungi admin aplikasi.','key');
   if(status===400&&/location is not supported/i.test(m))return ujErr('Layanan Gemini belum tersedia di wilayah/jaringan Anda.','region');
   if(status===400&&/(google_search|url_context|tool).*(not|unsupported)|not (supported|enabled).*tool/i.test(m))return ujErr('Fitur pencarian/pembacaan web tidak tersedia untuk kunci atau model ini. Pencarian Google di Gemini 3 memerlukan akun berbayar (billing aktif); pakai opsi "Alamat web" atau "Dokumen" sebagai gantinya.','tool');
   if(status===401||status===403){
     if(/search|grounding|tool/i.test(m))return ujErr('Pencarian Google tidak tersedia pada paket gratis. Aktifkan billing di Google AI Studio, atau pakai opsi "Alamat web" atau "Dokumen".','tool');
-    return ujErr('Kunci API ditolak (izin atau pembatasan domain salah). Periksa kunci dan pembatasan HTTP referrer-nya.','key');
+    return ujErr('Kunci AI di server ditolak Google (salah, dicabut, atau dibatasi). Hubungi admin aplikasi.','key');
   }
   if(status===404)return ujErr('Model Gemini tidak ditemukan (mungkin sudah dihentikan).','model');
   if(status===429){
     if(/perday|per day|daily/i.test(m))return ujErr('Kuota harian gratis habis. Coba lagi besok atau aktifkan billing.','quota');
-    if(/limit:\s*0/.test(m))return ujErr('Model ini tidak tersedia di paket gratis untuk kunci Anda. Ganti model di Pengaturan AI.','quota');
+    if(/limit:\s*0/.test(m))return ujErr('Model ini tidak tersedia di paket gratis untuk kunci Anda. Hubungi admin untuk mengganti model.','quota');
     const rd=JSON.stringify(body&&body.error&&body.error.details||'').match(/"retryDelay"\s*:\s*"(\d+(?:\.\d+)?)s"/);
     const e=ujErr('Terlalu banyak permintaan (batas per menit). Tunggu sebentar.','rate');e.retryMs=rd?Math.ceil(+rd[1]*1000):0;return e;
   }
@@ -31,12 +34,12 @@ function ujHttpErr(status,body){
 
 /* Satu panggilan generateContent (dengan percobaan ulang untuk batas per menit/gangguan sementara). */
 async function ujCallModel(model,body,sig){
-  const key=ujKey();let lastErr;
+  let lastErr;
   for(let attempt=0;attempt<4;attempt++){
     const ac=new AbortController(),to=setTimeout(()=>ac.abort(),180000);
     const onAbort=()=>ac.abort();if(sig){if(sig.aborted){clearTimeout(to);throw ujErr('Dibatalkan.','abort')}sig.addEventListener('abort',onAbort,{once:true})}
     try{
-      const r=await fetch(UJ_API+encodeURIComponent(model)+':generateContent',{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},body:JSON.stringify(body),signal:ac.signal});
+      const r=await fetch(ujBase()+'/api/ai',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({model,body}),signal:ac.signal});
       let j=null;try{j=await r.json()}catch(e){}
       if(r.ok)return j||{};
       lastErr=ujHttpErr(r.status,j);
@@ -52,7 +55,7 @@ async function ujCallModel(model,body,sig){
 
 /* parts: [{text}|{inlineData}]; tools: [{google_search:{}}|{url_context:{}}]; json: minta keluaran JSON murni (tanpa tools) */
 async function ujGemini({parts,tools,json=true,system,temperature=0.4,maxTokens=24000,signal}){
-  if(!ujKey())throw ujErr('Kunci API Gemini belum diisi. Buka Ujian › Pengaturan AI.','nokey');
+  if(!ujBase())throw ujErr('Alamat server AI belum diatur (TF_PUSH_URL kosong).','nokey');
   const body={contents:[{role:'user',parts}],generationConfig:{temperature,maxOutputTokens:maxTokens}};
   if(system)body.systemInstruction={parts:[{text:system}]};
   if(tools&&tools.length)body.tools=tools;else if(json)body.generationConfig.responseMimeType='application/json';
@@ -141,4 +144,14 @@ async function ujGradeSheet(exam,img,signal){
 async function ujTestKey(){
   const r=await ujGemini({parts:[{text:'Balas dengan satu kata saja: OK'}],json:false,temperature:0,maxTokens:300});
   return r.model;
+}
+
+/* Memeriksa apakah admin sudah mengaktifkan AI di Worker. Hasil disimpan di ujAi. */
+async function ujCheckAi(){
+  if(!ujBase()){ujAi={state:'nourl',model:''};return ujAi}
+  try{
+    const r=await fetch(ujBase()+'/api/ai-status'),j=await r.json();
+    ujAi=j&&j.configured?{state:'ok',model:j.model||''}:{state:'off',model:''};
+  }catch(e){ujAi={state:'unknown',model:ujAi.model}}
+  return ujAi;
 }

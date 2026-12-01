@@ -34,23 +34,24 @@ const ujTA='glass-input rounded-xl p-2.5 w-full';
 /* ---------- Tab Ujian ---------- */
 function ujRender(){
   const box=$('tab-exam-content');if(!box)return;
-  const exams=ujExams(),cls=ujClasses(),rs=ujResults(),aiOn=!!ujKey();
+  if(ujAi.state==='unknown'&&!ujRender.chk){ujRender.chk=1;ujCheckAi().then(()=>{ujRender.chk=0;if(ujAi.state!=='unknown')ujRender()})}
+  const exams=ujExams(),cls=ujClasses(),rs=ujResults(),aiOn=ujAi.state==='ok';
   const cname=id=>{const c=cls.find(x=>x.id===id);return c?c.name:''};
   let h=`<section class="glass-panel p-4 rounded-2xl space-y-3">
     <div class="flex flex-wrap items-center justify-between gap-2">
       <div><h3 class="text-sm font-bold text-slate-100 flex items-center gap-2">${ujIc('fa-file-pen','text-purple-400')} Ujian &amp; Penilaian</h3>
       <p class="text-[11px] text-slate-400">Buat soal dengan AI, koreksi dari foto lembar jawab, lalu unduh nilai seluruh siswa ke Excel.</p></div>
-      <div class="flex gap-2 flex-wrap">${ujBtn('cls','Kelas &amp; siswa','fa-users')}${ujBtn('ai',aiOn?'AI aktif':'Atur AI',aiOn?'fa-circle-check':'fa-key')}${ujBtn('gen','Buat soal','fa-wand-magic-sparkles','',ujPrimary)}</div>
+      <div class="flex gap-2 flex-wrap">${ujBtn('cls','Kelas &amp; siswa','fa-users')}${ujBtn('ai',aiOn?'AI aktif':'Status AI',aiOn?'fa-circle-check':'fa-circle-info')}${ujBtn('gen','Buat soal','fa-wand-magic-sparkles','',ujPrimary)}</div>
     </div>
     ${cls.length?`<p class="text-[11px] text-slate-400">${cls.map(c=>esc(c.name)+' ('+c.students.length+' siswa)').join(' · ')}</p>`:''}
   </section>`;
   if(!exams.length){
     h+=`<section class="glass-panel p-5 rounded-2xl space-y-3"><div class="uj-steps">
-      <div class="uj-step"><b class="n">1</b><span><b>Atur AI (sekali saja).</b> Tempel kunci API Gemini gratis dari Google AI Studio.</span></div>
+      <div class="uj-step"><b class="n">1</b><span><b>Pastikan AI aktif.</b> Admin aplikasi memasang kunci AI di server; guru tidak perlu mengisi apa pun.</span></div>
       <div class="uj-step"><b class="n">2</b><span><b>Isi kelas &amp; siswa.</b> Tempel daftar nama atau impor dari Excel.</span></div>
       <div class="uj-step"><b class="n">3</b><span><b>Buat soal</b> dari topik, dokumen (PDF/Word/PowerPoint/Excel), atau halaman web, lalu cetak naskah dan lembar jawab.</span></div>
       <div class="uj-step"><b class="n">4</b><span><b>Foto lembar jawab</b> siswa, periksa hasil bacaan AI, simpan nilai, dan <b>unduh Excel</b>.</span></div></div>
-      <div class="flex gap-2 flex-wrap justify-center">${ujBtn('ai','Atur AI','fa-key')}${ujBtn('cls','Kelas &amp; siswa','fa-users')}${ujBtn('gen','Buat soal pertama','fa-wand-magic-sparkles','',ujPrimary)}</div></section>`;
+      <div class="flex gap-2 flex-wrap justify-center">${ujBtn('ai','Status AI','fa-circle-info')}${ujBtn('cls','Kelas &amp; siswa','fa-users')}${ujBtn('gen','Buat soal pertama','fa-wand-magic-sparkles','',ujPrimary)}</div></section>`;
   }else{
     h+='<div class="space-y-3">'+exams.slice().sort((a,b)=>(b.createdAt||0)-(a.createdAt||0)).map(e=>{
       const mine=rs.filter(r=>r.examId===e.id),c=cls.find(x=>x.id===e.classId),total=c?c.students.length:0,st=ujStats(e,mine);
@@ -82,33 +83,34 @@ function ujDeleteExam(id){
 }
 
 /* ---------- Pengaturan AI ---------- */
-function ujNeedAI(){if(ujKey())return true;showToast('Isi kunci API Gemini dulu.','info');ujOpenAI();return false}
-function ujOpenAI(){
-  const f=ujModal(ujIc('fa-key','text-blue-400')+' Pengaturan AI',`
-  <p class="text-slate-400 leading-relaxed">Fitur buat soal dan koreksi foto memakai <b class="text-slate-100">Google Gemini</b>. Anda memakai kunci API milik sendiri; paket gratis Google AI Studio sudah cukup untuk pemakaian kelas.</p>
-  <ol class="uj-how"><li>Buka <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" class="text-blue-400 font-semibold underline">aistudio.google.com/apikey</a> dan masuk dengan akun Google.</li><li>Tekan <b>Create API key</b>, salin kuncinya, tempel di bawah.</li></ol>
-  <div><label class="${LB}" for="uj-k">Kunci API Gemini</label><div class="flex gap-2"><input type="password" id="uj-k" name="k" class="${TI}" autocomplete="off" spellcheck="false" value="${esc(ujKey())}" placeholder="AIza..."><button type="button" id="uj-eye" class="px-3 rounded-xl glass-card text-slate-200" aria-label="Tampilkan kunci"><i class="fa-regular fa-eye"></i></button></div>
-  <p class="text-[11px] text-slate-400 mt-1">Disimpan hanya di perangkat ini, tidak ikut cadangan atau sinkronisasi. Di Google AI Studio, sebaiknya batasi kunci untuk alamat situs ini saja (HTTP referrer).</p></div>
-  <div><label class="${LB}" for="uj-m">Model (opsional)</label><input name="m" id="uj-m" list="uj-models" class="${TI}" value="${esc(ujModelPref())}" placeholder="kosongkan = otomatis (${UJ_MODELS[0]})"><datalist id="uj-models">${UJ_MODELS.map(m=>`<option value="${m}">`).join('')}</datalist>
-  <p class="text-[11px] text-slate-400 mt-1">Google dapat mengganti nama model. Jika muncul galat "model tidak ditemukan", isi nama model terbaru dari AI Studio.</p></div>
+function ujNeedAI(){
+  if(ujAi.state==='off'||ujAi.state==='nourl'){showToast('Fitur AI belum diaktifkan oleh admin aplikasi.','info',6000);ujOpenAI();return false}
+  if(localStorage.getItem('tf_ai_ack')!=='1'){ujOpenAI(true);return false}
+  return true;
+}
+function ujOpenAI(needAck){
+  const st=ujAi.state,msg={ok:['text-emerald-500','AI aktif. Kunci disimpan aman di server admin.'],off:['text-rose-400','AI belum diaktifkan oleh admin.'],nourl:['text-rose-400','Alamat server belum diatur.'],unknown:['text-slate-400','Status belum diketahui (offline?). Tekan Cek status.']}[st];
+  const f=ujModal(ujIc('fa-wand-magic-sparkles','text-blue-400')+' AI untuk Ujian',`
+  <p class="text-slate-400 leading-relaxed">Buat soal dan koreksi foto memakai <b class="text-slate-100">Google Gemini</b>. Kunci API dipasang <b>sekali oleh admin</b> di server; guru tidak perlu mengisi kunci.</p>
+  <div class="glass-card rounded-xl p-3 space-y-2"><p id="uj-st" class="font-semibold ${msg[0]}">${msg[1]}</p><button type="button" id="uj-test" class="px-3 py-2 rounded-xl glass-card text-slate-200 font-semibold">${ujIc('fa-plug')} Cek status &amp; uji</button><p id="uj-test-out" class="text-[11px] text-slate-400" aria-live="polite"></p>
+  ${st==='off'||st==='nourl'?'<p class="text-[11px] text-slate-400">Admin: ikuti bagian <b>AI untuk Ujian</b> di PANDUAN-UJIAN.md (isi Secret <code>GEMINI_API_KEY</code> di Worker, lalu Deploy).</p>':''}</div>
   <div class="glass-card rounded-xl p-3 space-y-2"><p class="font-semibold text-slate-200">${ujIc('fa-shield-halved','text-amber-400')} Privasi data siswa</p>
-  <p class="text-[11px] text-slate-300 leading-relaxed">Teks dokumen dan foto lembar jawab dikirim ke Google. Pada paket <b>gratis</b>, Google dapat memakai isi tersebut untuk meningkatkan produknya; paket berbayar tidak. Pastikan sekolah mengizinkan, dan hindari memotret data yang tidak perlu (cukup nama atau NIS dan jawaban).</p>
-  <label class="flex items-start gap-2 text-slate-200"><input type="checkbox" name="ack" class="mt-0.5" ${localStorage.getItem('tf_ai_ack')==='1'?'checked':''}> <span>Saya paham dan setuju data dikirim ke Google Gemini.</span></label></div>
-  <div class="flex items-center gap-2 flex-wrap"><button type="button" id="uj-test" class="px-3 py-2 rounded-xl glass-card text-slate-200 font-semibold">${ujIc('fa-plug')} Uji koneksi</button><span id="uj-test-out" class="text-[11px] text-slate-400" aria-live="polite"></span></div>`,
+  <p class="text-[11px] text-slate-300 leading-relaxed">Teks dokumen dan foto lembar jawab dikirim ke Google lewat server admin. Pada paket <b>gratis</b>, Google dapat memakai isi tersebut untuk meningkatkan produknya; paket berbayar tidak. Pastikan sekolah mengizinkan, dan hindari memotret data yang tidak perlu.</p>
+  <label class="flex items-start gap-2 text-slate-200"><input type="checkbox" name="ack" class="mt-0.5" ${localStorage.getItem('tf_ai_ack')==='1'?'checked':''}> <span>Saya paham dan setuju data dikirim ke Google Gemini.</span></label></div>`,
   f=>{
-    const k=f.k.value.trim();
-    if(k&&!f.ack.checked){showToast('Centang persetujuan privasi terlebih dahulu.','warn');return false}
-    try{k?localStorage.setItem('tf_ai_key',k):localStorage.removeItem('tf_ai_key');const m=f.m.value.trim();m?localStorage.setItem('tf_ai_model',m):localStorage.removeItem('tf_ai_model');f.ack.checked?localStorage.setItem('tf_ai_ack','1'):localStorage.removeItem('tf_ai_ack')}catch(e){}
-    ujModelOk='';ujRender();showToast(k?'Pengaturan AI tersimpan.':'Kunci API dihapus dari perangkat ini.','success');
+    try{f.ack.checked?localStorage.setItem('tf_ai_ack','1'):localStorage.removeItem('tf_ai_ack')}catch(e){}
+    if(needAck&&!f.ack.checked){showToast('Centang persetujuan untuk memakai fitur AI.','warn');return false}
+    showToast('Tersimpan.','success');ujRender();
   },'Simpan');
-  $('uj-eye').onclick=()=>{const i=$('uj-k');i.type=i.type==='password'?'text':'password'};
+  const paint=()=>{const m2={ok:['text-emerald-500','AI aktif. Kunci disimpan aman di server admin.'],off:['text-rose-400','AI belum diaktifkan oleh admin.'],nourl:['text-rose-400','Alamat server belum diatur.'],unknown:['text-slate-400','Status belum diketahui (offline?).']}[ujAi.state];const e=$('uj-st');if(e){e.className='font-semibold '+m2[0];e.textContent=m2[1]}};
   $('uj-test').onclick=async()=>{
-    const out=$('uj-test-out'),k=f.k.value.trim();if(!k){out.textContent='Isi kunci dulu.';return}
-    try{localStorage.setItem('tf_ai_key',k);const m=f.m.value.trim();m?localStorage.setItem('tf_ai_model',m):localStorage.removeItem('tf_ai_model')}catch(e){}
-    ujModelOk='';out.textContent='Menguji...';out.className='text-[11px] text-slate-400';
+    const out=$('uj-test-out');out.textContent='Memeriksa...';out.className='text-[11px] text-slate-400';
+    await ujCheckAi();paint();ujRender();
+    if(ujAi.state!=='ok'){out.textContent=ujAi.state==='off'?'Server belum punya kunci AI.':'Tidak bisa memeriksa server.';out.className='text-[11px] text-rose-400 font-semibold';return}
     try{const m=await ujTestKey();out.textContent='Tersambung (model '+m+').';out.className='text-[11px] text-emerald-500 font-semibold'}
     catch(e){out.textContent=e.message;out.className='text-[11px] text-rose-400 font-semibold'}
   };
+  if(st==='unknown')ujCheckAi().then(()=>{paint();ujRender()});
 }
 
 /* ---------- Kelas & siswa ---------- */

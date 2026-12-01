@@ -49,7 +49,7 @@ function ujOpenGen(){
     }catch(e){
       ac=null;$('g-busy').classList.add('hidden');$('g-go').disabled=false;ujCloseHook=()=>{};
       if(e.code!=='abort')showToast(e.message||'Gagal membuat soal.','error',9000);
-      if(e.code==='nokey'||e.code==='key')ujOpenAI();
+      if(e.code==='nokey'||e.code==='key'||e.code==='noai'){ujAi.state='off';ujRender()}
     }
   };
 }
@@ -201,7 +201,7 @@ function ujOpenGrade(examId){
       try{
         it.res=await ujGradeSheet(exam,it.img,ac.signal);
         it.match=ujMatchStudent(it.res.nama,it.res.nis,students());it.sid=it.match?it.match.id:'';it.status='ok';it.img=null;
-      }catch(e){it.status=e.code==='abort'?'wait':'err';it.err=e.message||'Gagal membaca foto.';if(e.code==='nokey'||e.code==='key'||e.code==='quota'){draw(it);showToast(e.message,'error',9000);break}}
+      }catch(e){it.status=e.code==='abort'?'wait':'err';it.err=e.message||'Gagal membaca foto.';if(['nokey','key','noai','quota','limit','origin'].includes(e.code)){draw(it);showToast(e.message,'error',9000);break}}
       draw(it);
     }
     running=false;ac=null;bar();

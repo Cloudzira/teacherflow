@@ -75,21 +75,21 @@ test('cetak: HTML aman dan lengkap',()=>{
   const h=run('ujPrintSoalHtml(__e)');assert.ok(!h.includes('<script>'));assert.match(h,/Pilihan Ganda/);
   assert.match(run('ujPrintKeyHtml(__e)'),/Kunci/);assert.match(run('ujPrintSheetHtml(__e)'),/uj-bb/);
 });
-test('klien Gemini: kunci kosong, model cadangan, galat kuota',async()=>{
-  const store={};const calls=[];
-  const g={localStorage:{getItem:k=>store[k]??null,setItem:(k,v)=>store[k]=String(v),removeItem:k=>delete store[k]},AbortController,setTimeout,clearTimeout,
-    fetch:async(url,o)=>{calls.push({url,o});const m=decodeURIComponent(url).match(/models\/([^:]+):/)[1];
+test('klien Gemini lewat proksi Worker: model cadangan, tanpa kunci di browser',async()=>{
+  const calls=[];
+  const g={AbortController,setTimeout,clearTimeout,tfPushUrl:()=>'https://w.test',
+    fetch:async(url,o)=>{calls.push({url,o});const m=JSON.parse(o.body).model;
       if(m==='gemini-3.5-flash')return{ok:false,status:404,json:async()=>({error:{message:'models/gemini-3.5-flash is not found'}})};
       return{ok:true,status:200,json:async()=>({candidates:[{content:{parts:[{text:'{"nama":"x"}'}]},finishReason:'STOP'}]})}}};
   const{ctx}=load(['holidays.js','logic.js','xlsx.js','zipread.js','ujian-logic.js','ujian-ai.js'],{...G,...g});const run=c=>raw(ctx,c);
-  await assert.rejects(()=>run('ujGemini({parts:[{text:"hai"}]})'),e=>e.code==='nokey');
-  store.tf_ai_key='AIzaTest';
   const r=await run('ujGemini({parts:[{text:"hai"}],json:true})');
-  assert.equal(r.model,'gemini-3.6-flash');assert.equal(calls.length,2);
-  const body=JSON.parse(calls[1].o.body);assert.equal(body.generationConfig.responseMimeType,'application/json');assert.equal(calls[1].o.headers['x-goog-api-key'],'AIzaTest');
+  assert.equal(r.model,'gemini-3.6-flash');assert.equal(calls.length,2);assert.equal(calls[0].url,'https://w.test/api/ai');
+  const sent=JSON.parse(calls[1].o.body);assert.equal(sent.body.generationConfig.responseMimeType,'application/json');
+  assert.ok(!JSON.stringify(calls[1].o.headers).toLowerCase().includes('key'));
   await run('ujGemini({parts:[{text:"hai"}],tools:[{url_context:{}}]})');
-  const b2=JSON.parse(calls[calls.length-1].o.body);assert.ok(!b2.generationConfig.responseMimeType);assert.ok(b2.tools);
-  g.fetch=null;
+  const b2=JSON.parse(calls[calls.length-1].o.body).body;assert.ok(!b2.generationConfig.responseMimeType);assert.ok(b2.tools);
+  ctx.fetch=async()=>({ok:false,status:503,json:async()=>({error:'Fitur AI belum diaktifkan oleh admin.',code:'noai'})});
+  await assert.rejects(()=>run('ujGemini({parts:[{text:"hai"}]})'),e=>e.code==='noai');
 });
 test('berkas baru terdaftar di service worker',()=>{
   const sw=fs.readFileSync(path.join(__dirname,'..','sw.js'),'utf8');
