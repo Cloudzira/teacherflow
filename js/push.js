@@ -67,7 +67,16 @@ async function tfPushApi(path, body, keepalive) {
       body: payload,
       keepalive: !!keepalive && payload && payload.length < 60000
     });
-  } catch (e) { throw new Error('Tidak bisa terhubung ke server notifikasi. Periksa koneksi internet.'); }
+  } catch (e) {
+    /* fetch gagal = jaringan putus ATAU diblokir CORS. Percobaan "no-cors" membedakannya:
+       bila server menjawab (jawaban buram), berarti server terjangkau tetapi menolak alamat situs ini. */
+    let reachable = false;
+    try { await fetch(base + '/api/health', { mode: 'no-cors', cache: 'no-store' }); reachable = true; } catch (_) { }
+    const here = (typeof location !== 'undefined' && location.origin) || '';
+    throw new Error(reachable
+      ? `Server notifikasi menolak alamat situs ini (${here}). Admin: isi ALLOWED_ORIGIN di Cloudflare dengan ${here} lalu Deploy, atau pastikan kode Worker sudah versi terbaru.`
+      : 'Tidak bisa terhubung ke server notifikasi. Periksa koneksi internet, atau matikan pemblokir iklan/VPN untuk situs ini.');
+  }
   let j = {};
   try { j = await r.json(); } catch (e) { }
   if (!r.ok) throw new Error(j.error || 'Server notifikasi menjawab HTTP ' + r.status);

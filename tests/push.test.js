@@ -242,3 +242,16 @@ test('tfPushCheck: server tak terjangkau melaporkan pesan ramah dan berhenti', a
 });
 
 function dstrToday() { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
+
+test('tfPushApi: membedakan "server menolak alamat situs" (CORS) dari "tidak ada koneksi"', async () => {
+  const loc = { origin: 'https://guru.example.com', protocol: 'https:' };
+  /* fetch biasa gagal (diblokir CORS) tetapi probe no-cors berhasil */
+  let e = env({}, { location: loc, fetch: async (u, init) => { if (init && init.mode === 'no-cors') return { type: 'opaque' }; throw new TypeError('Failed to fetch'); } });
+  await assert.rejects(vm.runInContext("tfPushApi('/api/status')", e.ctx), err => /menolak alamat situs ini \(https:\/\/guru\.example\.com\)/.test(err.message) && /ALLOWED_ORIGIN/.test(err.message));
+  /* jaringan benar-benar putus: keduanya gagal */
+  e = env({}, { location: loc, fetch: async () => { throw new TypeError('Failed to fetch'); } });
+  await assert.rejects(vm.runInContext("tfPushApi('/api/status')", e.ctx), err => /Tidak bisa terhubung/.test(err.message) && /koneksi internet/.test(err.message));
+  /* jawaban 403 yang terbaca dari server dipakai apa adanya */
+  e = env({}, { location: loc, fetch: async () => ({ ok: false, status: 403, json: async () => ({ error: 'Alamat situs https://guru.example.com belum diizinkan' }) }) });
+  await assert.rejects(vm.runInContext("tfPushApi('/api/status')", e.ctx), /belum diizinkan/);
+});
