@@ -30,6 +30,10 @@ Berkas `js/` dimuat berurutan oleh `index.html` sebagai skrip biasa (berbagi lin
 | `js/push.js` | Push notifikasi saat aplikasi ditutup (opsional; butuh Worker di `push-worker/`, lihat `PANDUAN-PUSH.md`). |
 | `js/extras.js` | Footer, bentrok, motivasi, inisialisasi, kalender. |
 | `js/export.js` | Dialog ekspor: Excel dan cetak/PDF. |
+| `js/zipread.js` | Pembaca .docx/.pptx/.xlsx tanpa pustaka (murni). |
+| `js/ujian-logic.js` | Ujian: parsing JSON AI, normalisasi soal, skor, pencocokan siswa, statistik, lembar Excel, HTML cetak (murni). |
+| `js/ujian-ai.js` | Ujian: klien Gemini (kunci milik guru), baca berkas, resize foto. |
+| `js/ujian.js`, `js/ujian-flow.js` | Ujian: tab, kelas & siswa, buat soal, editor, koreksi foto, nilai. Lihat `../PANDUAN-UJIAN.md`. |
 
 `logic.js`, `xlsx.js`, dan `holidays.js` tidak menyentuh DOM sehingga bisa diuji di Node.
 

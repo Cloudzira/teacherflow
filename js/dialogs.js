@@ -115,6 +115,13 @@ function openGuide(){
   ${sec('fa-palette','Tema tampilan',li([
     'Buka <b>Pengaturan</b> (ikon roda gigi) lalu pilih tema: <b>Otomatis</b> (mengikuti perangkat), <b>Terang, Gelap, Zamrud, atau Samudra</b>.'
   ]))}
+  ${sec('fa-file-pen','Ujian &amp; penilaian (AI)',li([
+    'Buka tab <b>Ujian</b>. Pertama isi <b>Pengaturan AI</b> (kunci API Gemini gratis) dan <b>Kelas &amp; siswa</b>.',
+    '<b>Buat soal</b> dari topik, dokumen (PDF, Word, PowerPoint, Excel, TXT, gambar), atau alamat web. Periksa dan edit soal serta kunci sebelum disimpan; AI bisa keliru.',
+    '<b>Cetak</b> naskah soal, lembar jawab, dan kunci. Foto lembar jawab siswa lewat <b>Koreksi foto</b>, cek bagian bertanda bendera, pilih siswa, lalu simpan nilai.',
+    '<b>Unduh Excel</b> berisi rekap seluruh siswa, statistik, dan detail skor per soal.',
+    'Foto dan teks dikirim ke Google Gemini; pada paket gratis Google dapat memakainya untuk meningkatkan produknya.'
+  ]))}
   ${sec('fa-cloud-arrow-up','Cadangan &amp; sinkronisasi',li([
     '<b>Ekspor JSON</b> menyimpan seluruh data ke berkas, dan <b>Impor JSON</b> memulihkannya, misalnya saat berganti HP. Lakukan ekspor secara berkala sebagai cadangan.',
     'Tombol <b>Hapus semua data</b> di Pengaturan tidak dapat dibatalkan, jadi buat cadangan terlebih dahulu.'
@@ -166,7 +173,7 @@ function tfOnboard(force){
 
 /* ---------- Pengaturan, cadangan, install ---------- */
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferredInstall=e;if(typeof tfNetUi==='function')tfNetUi()});
-const TF_LOCAL=['tf_onboarded','tf_fired','tf_fbconfig','tf_device','tf_updatedAt','tf_dinasDate','tf_fbon','tf_backup','tf_push_url','tf_push_on','tf_push_hash','tf_push_at','tf_push_test'];
+const TF_LOCAL=['tf_onboarded','tf_fired','tf_fbconfig','tf_device','tf_updatedAt','tf_dinasDate','tf_fbon','tf_backup','tf_push_url','tf_push_on','tf_push_hash','tf_push_at','tf_push_test','tf_ai_key','tf_ai_model','tf_ai_ack'];
 const tfKeys=()=>Object.keys(localStorage).filter(k=>/^(gf_|tf_)/.test(k)&&!TF_LOCAL.includes(k));
 function openSettings(){setTimeout(fbUi,0);setTimeout(()=>{if(typeof tfPushUi==='function')tfPushUi()},0);
   const s=state.settings,perm='Notification'in window?Notification.permission:'tidak didukung';
@@ -177,11 +184,12 @@ function openSettings(){setTimeout(fbUi,0);setTimeout(()=>{if(typeof tfPushUi===
   <div><label class="${LB}">Kalender akademik</label><button type="button" id="st-acad" class="${TI} text-left flex items-center justify-between"><span>${(state.academic||[]).length} acara sekolah</span><i class="fa-solid fa-chevron-right text-slate-400"></i></button></div></div></div>
 <div class="st-chk"><label class="flex items-center gap-2 text-slate-200"><input type="checkbox" name="sn" ${s.sound?'checked':''}> Bunyi pengingat</label><label class="flex items-center gap-2 text-slate-200"><input type="checkbox" name="vb" ${s.vibrate?'checked':''}> Getar (Android)</label><label class="flex items-center gap-2 text-slate-200"><input type="checkbox" name="mo" ${s.motivasi!==false?'checked':''}> Pesan motivasi</label></div>
   <div class="glass-card rounded-xl p-3 space-y-2"><p class="text-slate-300">Izin notifikasi: <b>${({granted:'aktif',denied:'diblokir browser',default:'belum diaktifkan',unsupported:'tidak didukung'})[perm]||perm}</b></p><div class="flex gap-2 flex-wrap"><button type="button" id="st-perm" class="px-3 py-2 rounded-xl bg-blue-600 text-white font-semibold">Aktifkan notifikasi</button><button type="button" id="st-test" class="px-3 py-2 rounded-xl glass-card text-slate-200 font-semibold">Uji pengingat</button>${deferredInstall&&!isStandalone()?'<button type="button" id="st-inst" class="px-3 py-2 rounded-xl bg-emerald-600 text-white font-semibold">Pasang aplikasi</button>':''}</div><p class="text-[11px] text-slate-300"><i class="fa-solid fa-mobile-screen"></i> ${installHelp()}</p><p class="text-[11px] text-slate-400">Setelah dibuka sekali saat online, TeacherFlow berjalan penuh tanpa internet. Pengingat berbunyi selama aplikasi terbuka; browser dapat menunda aplikasi yang tertutup.</p></div>
+  <div class="glass-card rounded-xl p-3 space-y-2"><p class="font-semibold text-slate-200">Ujian &amp; penilaian (AI)</p><p class="text-[11px] text-slate-400">Kunci API Gemini untuk buat soal dan koreksi foto. ${localStorage.getItem('tf_ai_key')?'Sudah terpasang di perangkat ini.':'Belum diisi.'}</p><button type="button" id="st-ai" class="px-3 py-2 rounded-xl glass-card text-slate-200 font-semibold">Pengaturan AI</button></div>
   <div id="st-push-box" class="glass-card rounded-xl p-3 space-y-2"></div>
   <div id="st-sync-box" class="glass-card rounded-xl p-3 space-y-2"></div>
   <div class="glass-card rounded-xl p-3 space-y-2"><p class="font-semibold text-slate-200">Cadangan data</p><div class="flex gap-2 flex-wrap"><button type="button" id="st-exp" class="px-3 py-2 rounded-xl bg-blue-600 text-white font-semibold">Ekspor JSON</button><label class="px-3 py-2 rounded-xl glass-card text-slate-200 font-semibold cursor-pointer">Impor JSON<input type="file" id="st-imp" accept=".json,application/json" hidden></label><button type="button" id="st-rst" class="px-3 py-2 rounded-xl bg-rose-600 text-white font-semibold">Hapus semua data</button></div></div>`,f=>{
     Object.assign(state.settings,{lead:+f.ld.value,sound:f.sn.checked,vibrate:f.vb.checked,motivasi:f.mo.checked,holidayMode:f.hm.value});saveStateToStorage();tfApplyTheme();tfRefreshAgenda();showToast('Pengaturan disimpan.','success')});
-  tfThemeSeg();$('st-bell').onclick=openBellModal;$('st-acad').onclick=openAcademic;
+  tfThemeSeg();$('st-bell').onclick=openBellModal;$('st-ai').onclick=()=>{tfClose();ujOpenAI()};$('st-acad').onclick=openAcademic;
   $('st-perm').onclick=async()=>{if('Notification'in window){await Notification.requestPermission();openSettings()}};
   $('st-test').onclick=()=>tfAlert('Uji pengingat','Jika Anda mendengar bunyi atau melihat notifikasi ini, pengingat siap.');
   if($('st-inst'))$('st-inst').onclick=installApp;

@@ -23,7 +23,7 @@ function modalClash(){const box=$('agenda-clash');if(!box)return;
   box.innerHTML=msg;box.classList.toggle('hidden',!msg)}
 (function(){const f=$('form-agenda');['change','input','click'].forEach(ev=>f.addEventListener(ev,()=>setTimeout(modalClash,30)))})();
 /* tema cepat */
-function switchTab(t){['timeline','week','tasks','calendar'].forEach(k=>{const on=k===t;$('tab-'+k+'-btn').className='tb'+(on?' on':'');$('tab-'+k+'-btn').setAttribute('aria-current',on?'page':'false');$('tab-'+k+'-content').classList.toggle('hidden',!on)});document.body.classList.toggle('not-agenda',t!=='timeline');if(t==='week')renderWeek();if(t==='calendar'){renderCalendar();renderNotes()}scrollTo({top:0,behavior:'smooth'})}
+function switchTab(t){['timeline','week','tasks','calendar','exam'].forEach(k=>{const on=k===t;$('tab-'+k+'-btn').className='tb'+(on?' on':'');$('tab-'+k+'-btn').setAttribute('aria-current',on?'page':'false');$('tab-'+k+'-content').classList.toggle('hidden',!on)});document.body.classList.toggle('not-agenda',t!=='timeline');if(t==='week')renderWeek();if(t==='calendar'){renderCalendar();renderNotes()}if(t==='exam'&&typeof ujRender==='function')ujRender();scrollTo({top:0,behavior:'smooth'})}
 ['modal-agenda','modal-task','modal-note'].forEach(id=>{const m=$(id);m.addEventListener('click',e=>{if(e.target===m)closeModal(id)})});
 /* motivasi sesuai waktu kegiatan */
 const MO={
@@ -111,7 +111,7 @@ window.addEventListener('load',()=>{
   if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
   loadStateFromStorage();startLiveClock();renderTimeline();renderWeek();renderTasks();renderNotes();renderCalendar();updateFocusCard();setInterval(updateFocusCard,30000);
   updateStats();tfCheck();fbUi();tfNetUi();
-  const qt=new URLSearchParams(location.search).get('tab');switchTab(qt==='notes'?'calendar':(['timeline','week','tasks','calendar'].includes(qt)?qt:'timeline'));
+  const qt=new URLSearchParams(location.search).get('tab');switchTab(qt==='notes'?'calendar':(['timeline','week','tasks','calendar','exam'].includes(qt)?qt:'timeline'));
   if(fbCfg()&&localStorage.getItem('tf_fbon')==='1')fbInit().catch(()=>{});
   setInterval(updateStats,30000);setInterval(()=>{if(!document.body.classList.contains('not-agenda'))renderTimeline()},60000);setInterval(tfCheck,15000);
   document.addEventListener('visibilitychange',()=>{if(!document.hidden){tfCheck();renderTimeline()}});

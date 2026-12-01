@@ -23,7 +23,7 @@ function tfRestoreBackup(){
     const b=JSON.parse(localStorage.getItem(TF_BAK));if(!b||!b.d)throw 0;
     tfKeys().forEach(k=>{if(!(k in b.d))localStorage.removeItem(k)});
     for(const k in b.d){if(/^(gf_|tf_)/.test(k)&&!TF_LOCAL.includes(k))localStorage.setItem(k,String(b.d[k]))}
-    loadStateFromStorage();saveStateToStorage();renderTimeline();renderWeek();renderTasks();renderNotes();renderCalendar();updateFocusCard();updateStats();tfApplyTheme();
+    loadStateFromStorage();saveStateToStorage();renderTimeline();renderWeek();renderTasks();renderNotes();renderCalendar();updateFocusCard();updateStats();tfApplyTheme();try{ujRender()}catch(e){}
     showToast('Data dikembalikan dari cadangan otomatis.','success');
   }catch(e){showToast('Tidak ada cadangan otomatis yang bisa dipulihkan.','error')}
 }
@@ -74,7 +74,7 @@ function fbApply(r){
     tfKeys().forEach(k=>{if(!(k in p))localStorage.removeItem(k)});
     for(const k in p){if(/^(gf_|tf_)/.test(k)&&!TF_LOCAL.includes(k))localStorage.setItem(k,String(p[k]))}
     localStorage.setItem('tf_updatedAt',String(r.updatedAt||Date.now()));
-    loadStateFromStorage();renderTimeline();renderWeek();renderTasks();renderNotes();renderCalendar();updateFocusCard();updateStats();tfApplyTheme();
+    loadStateFromStorage();renderTimeline();renderWeek();renderTasks();renderNotes();renderCalendar();updateFocusCard();updateStats();tfApplyTheme();try{ujRender()}catch(e){}
     try{if(typeof tfPushQueue==='function')tfPushQueue()}catch(e){} /* data dari perangkat lain: perbarui jadwal push */
     if(hadBak)showToast('Data disinkronkan dari cloud.','success',10000,{label:'Batalkan',fn:tfRestoreBackup});else showToast('Data disinkronkan dari cloud.','success');
   }catch(e){showToast('Data cloud tidak dapat dibaca.','error')}
