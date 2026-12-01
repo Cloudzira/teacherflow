@@ -2,8 +2,8 @@ const test = require('node:test'), assert = require('node:assert/strict');
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const { load, ag, ROOT } = require('./helpers');
 
-function env(state) {
-  const e = load(['holidays.js', 'logic.js', 'push.js']);
+function env(state, globals) {
+  const e = load(['holidays.js', 'logic.js', 'push.js'], globals);
   e.ctx.state = { agendas: [], tasks: [], notes: [], doneOn: {}, settings: { holidayMode: 'national', lead: 10 }, academic: [], ...state };
   return e;
 }
@@ -157,5 +157,88 @@ test('sw.js: semua skrip di index.html dan push.js ada di daftar cache offline',
 test('kunci localStorage push tidak ikut ekspor/sinkron cloud (TF_LOCAL)', () => {
   const d = fs.readFileSync(path.join(ROOT, 'js/dialogs.js'), 'utf8');
   const list = /const TF_LOCAL=\[(.*?)\];/.exec(d)[1];
-  ['tf_push_url', 'tf_push_on', 'tf_push_hash', 'tf_push_at'].forEach(k => assert.ok(list.includes("'" + k + "'"), k));
+  ['tf_push_on', 'tf_push_hash', 'tf_push_at', 'tf_push_test'].forEach(k => assert.ok(list.includes("'" + k + "'"), k));
 });
+
+/* ---------- Konfigurasi bawaan, sinkron saat ditutup, diagnosis ---------- */
+const store = (init = {}) => { const m = { ...init }; return { getItem: k => (k in m ? m[k] : null), setItem: (k, v) => { m[k] = String(v); }, removeItem: k => { delete m[k]; }, _m: m }; };
+const FAKE_SUB = { endpoint: 'https://fcm.googleapis.com/fcm/send/abc', keys: { p256dh: 'P'.repeat(87), auth: 'A'.repeat(22) } };
+
+test('URL Worker sudah tertanam di aplikasi (pengguna tidak perlu mengisi) dan tanpa garis miring akhir', () => {
+  const e = env();
+  assert.equal(e.run('tfPushUrl()'), 'https://teacherflow-push.awanproject70.workers.dev');
+  assert.ok(!/localStorage\.getItem\('tf_push_url'\)/.test(fs.readFileSync(path.join(ROOT, 'js/push.js'), 'utf8')), 'tidak lagi bergantung pada isian manual');
+  const ui = fs.readFileSync(path.join(ROOT, 'js/push.js'), 'utf8');
+  assert.ok(!ui.includes('st-push-url'), 'tidak ada kolom isian URL di UI');
+});
+
+test('tfPushBuild menyertakan pengingat uji saat tf_push_test diset, dan membuangnya setelah lewat', () => {
+  const now = T(2026, 11, 16, 6, 0), ls = store({ tf_push_test: String(now + 90e3) });
+  const e = env({}, { localStorage: ls });
+  let r = build(e, now);
+  assert.deepEqual(r.map(x => [x.k, x.at, x.title]), [['test', now + 90e3, 'Uji push TeacherFlow']]);
+  r = build(e, now + 5 * 60e3);
+  assert.equal(r.length, 0);
+});
+
+test('tfPushFlush: perubahan yang tertunda dikirim SEKARANG dengan keepalive saat halaman ditutup', () => {
+  const timers = [], calls = [], ls = store({ tf_push_on: '1' });
+  const e = env({ agendas: [ag({ id: 'f1', title: 'Fisika', startTime: '23:50', endTime: '23:59', date: dstrToday() })] }, {
+    localStorage: ls, navigator: { onLine: true }, tfDevice: 'dev1',
+    setTimeout: f => { timers.push(f); return timers.length; }, clearTimeout: () => { },
+    fetch: async (url, init) => { calls.push({ url, init }); return { ok: true, json: async () => ({ ok: true }) }; },
+  });
+  vm.runInContext('tfPushSubJson=' + JSON.stringify(FAKE_SUB), e.ctx);
+  vm.runInContext('tfPushQueue()', e.ctx);
+  assert.equal(timers.length, 1, 'ada sinkron tertunda');
+  assert.equal(calls.length, 0);
+  vm.runInContext('tfPushFlush()', e.ctx);
+  assert.equal(calls.length, 1, 'terkirim langsung tanpa menunggu timer');
+  assert.equal(calls[0].url, 'https://teacherflow-push.awanproject70.workers.dev/api/sync');
+  assert.equal(calls[0].init.keepalive, true);
+  assert.match(calls[0].init.headers['Content-Type'], /^text\/plain/, 'tanpa preflight CORS');
+  const body = JSON.parse(calls[0].init.body);
+  assert.equal(body.subscription.endpoint, FAKE_SUB.endpoint);
+  assert.ok(Array.isArray(body.reminders));
+  vm.runInContext('tfPushFlush()', e.ctx);
+  assert.equal(calls.length, 1, 'tidak ada kiriman ganda bila tidak ada yang tertunda');
+});
+
+test('tfPushQueue: tidak melakukan apa pun bila push belum diaktifkan', () => {
+  const timers = [];
+  const e = env({}, { localStorage: store(), setTimeout: f => timers.push(f), clearTimeout() { } });
+  vm.runInContext('tfPushQueue()', e.ctx);
+  assert.equal(timers.length, 0);
+});
+
+test('tfPushCheck: menjelaskan penyebab dalam bahasa awam (cron belum berjalan, kunci salah)', async () => {
+  const mkGlobals = status => ({
+    window: { PushManager: {}, Notification: {}, addEventListener() { } }, document: { addEventListener() { } },
+    Notification: { permission: 'granted' }, localStorage: store({ tf_push_on: '1' }), tfDevice: 'd',
+    navigator: { serviceWorker: { getRegistration: async () => ({ pushManager: { getSubscription: async () => null } }) } },
+    fetch: async () => ({ ok: true, json: async () => status }),
+  });
+  let e = env({}, mkGlobals({ ok: true, now: 1e12, vapid: { valid: true }, cronLastRun: null, lastError: null }));
+  let R = await vm.runInContext('tfPushCheck()', e.ctx);
+  const cron = R.find(x => /Jadwal otomatis/.test(x.text));
+  assert.equal(cron.ok, false);
+  assert.match(cron.text, /belum pernah berjalan/);
+  assert.match(cron.hint, /Cron Trigger/);
+  e = env({}, mkGlobals({ ok: true, now: 1e12, vapid: { valid: false, message: 'VAPID_PUBLIC dan VAPID_PRIVATE bukan satu pasangan.' }, cronLastRun: 1e12 - 30e3, lastError: null }));
+  R = await vm.runInContext('tfPushCheck()', e.ctx);
+  assert.equal(R.find(x => /Kunci keamanan/.test(x.text)).hint, 'VAPID_PUBLIC dan VAPID_PRIVATE bukan satu pasangan.');
+  assert.equal(R.find(x => /Jadwal otomatis/.test(x.text)).ok, true, 'cron 30 detik lalu = sehat');
+  assert.equal(R.find(x => /belum berlangganan/.test(x.text)).ok, false);
+});
+
+test('tfPushCheck: server tak terjangkau melaporkan pesan ramah dan berhenti', async () => {
+  const e = env({}, {
+    window: { PushManager: {}, Notification: {}, addEventListener() { } }, document: { addEventListener() { } }, Notification: { permission: 'granted' },
+    localStorage: store(), navigator: { serviceWorker: {} }, fetch: async () => { throw new TypeError('Failed to fetch'); },
+  });
+  const R = await vm.runInContext('tfPushCheck()', e.ctx);
+  assert.match(R[R.length - 1].text, /tidak dapat dihubungi/);
+  assert.match(R[R.length - 1].hint, /koneksi internet/);
+});
+
+function dstrToday() { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }

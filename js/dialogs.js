@@ -166,7 +166,7 @@ function tfOnboard(force){
 
 /* ---------- Pengaturan, cadangan, install ---------- */
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferredInstall=e;if(typeof tfNetUi==='function')tfNetUi()});
-const TF_LOCAL=['tf_onboarded','tf_fired','tf_fbconfig','tf_device','tf_updatedAt','tf_dinasDate','tf_fbon','tf_backup','tf_push_url','tf_push_on','tf_push_hash','tf_push_at'];
+const TF_LOCAL=['tf_onboarded','tf_fired','tf_fbconfig','tf_device','tf_updatedAt','tf_dinasDate','tf_fbon','tf_backup','tf_push_url','tf_push_on','tf_push_hash','tf_push_at','tf_push_test'];
 const tfKeys=()=>Object.keys(localStorage).filter(k=>/^(gf_|tf_)/.test(k)&&!TF_LOCAL.includes(k));
 function openSettings(){setTimeout(fbUi,0);setTimeout(()=>{if(typeof tfPushUi==='function')tfPushUi()},0);
   const s=state.settings,perm='Notification'in window?Notification.permission:'tidak didukung';
